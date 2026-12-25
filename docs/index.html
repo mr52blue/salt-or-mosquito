@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Salt or mosquitoes</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1b22);--ink:light-dark(#10222b,#e8f1f3);--soft:light-dark(#53666f,#9fb4bc);--band:light-dark(#d9eef4,#14303b);--line:light-dark(#b9d3db,#2a4a57);--llm:light-dark(#1d6f8a,#57b4d0);--tool:light-dark(#d9480f,#ff8a4c);--bad:light-dark(#b3141f,#ff8086);--ok:light-dark(#17663a,#6fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--band);padding:32px max(16px,5vw,calc((100vw - 1240px)/2 + 5vw))}h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 10px;font-weight:800}header p{margin:0;max-width:62ch}
+main{padding:24px max(16px,5vw) 60px;display:grid;gap:24px;max-width:1240px;margin:auto}
+.ctl{display:flex;flex-wrap:wrap;gap:16px;align-items:end}label{display:grid;gap:4px;font-weight:500;font-size:14px}
+select,button{font:500 16px "Be Vietnam Pro",sans-serif;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:6px 14px;cursor:pointer}select{max-width:min(100%,460px)}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}.seg [aria-pressed=true]{background:var(--llm);color:var(--bg);border-color:var(--llm)}
+:focus-visible{outline:3px solid var(--tool);outline-offset:2px}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px}h2{font-size:20px;margin:0 0 12px}
+.m{padding:10px 14px;border-radius:14px;margin:0 0 10px;max-width:88%;width:fit-content;overflow-wrap:anywhere;white-space:pre-line}.u{background:var(--band);margin-left:auto}.a{border:1px solid var(--line)}
+.v{font-weight:700;font-size:20px;margin:0}.bad{color:var(--bad)}.good{color:var(--ok)}
+.s{display:grid;grid-template-columns:150px minmax(0,1fr) 74px;gap:10px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:6px 0;text-align:start;font-size:14px;background:none}
+.t{position:relative;height:18px}.t i{position:absolute;top:0;bottom:0;border-radius:3px;min-width:4px;background:var(--llm)}.t i.x{background:var(--tool)}.s span:last-child{text-align:end;color:var(--soft)}
+pre{margin:0;padding:12px;background:var(--band);white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;border-radius:6px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line)}td:not(:first-child),th:not(:first-child){text-align:end;white-space:nowrap}
+small{color:var(--soft);font-size:14px}.m small{display:block;margin-top:4px}@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}.s{grid-template-columns:120px minmax(0,1fr) 64px}table{font-size:13px}td,th{padding:7px 5px}}
+</style></head><body>
+<header><h1>Salt or mosquitoes?</h1><p>“Muối” is salt, “muỗi” is mosquito, and on a phone both are often typed “muoi”. Pick an order and replay what a local order-taking agent did with it.</p></header>
+<main><div class="ctl"><label for="o">Order<select id="o"></select></label><label>Customer types<span class="seg" id="st"></span></label><label>Agent<span class="seg" id="se"></span></label></div>
+<p class="v" id="v"></p><div class="two"><section><h2>Chat</h2><div id="chat"></div></section><section><h2>Trace</h2><div id="tr"></div><p><small>Tap a row for its input and output.</small></p><pre id="d"></pre></section></div>
+<section><h2>All recorded orders</h2><div class="scroll"><table id="sum"></table></div><p><small>Recorded runs of Qwen3 4B Instruct 2507 on a 4-core CPU. “+” separates a repeat of the whole round. The customer's answers to the agent's questions are scripted: the full product name, typed the same way as the first message.</small></p></section></main>
+<script src="data.js"></script><script>
+{const $=i=>document.getElementById(i),S={o:0,st:'no_accents',se:'folded'},E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const ST={no_accents:'Without accents',accents:'With accents'},SE={folded:'Before the fix',fixed:'After the fix'};
+const V={right:'Right order placed',claimed_but_never_placed:'Told the customer it was ordered. No order was placed',crashed:'The run crashed on a cut-off tool call',wrong_item:'Wrong product ordered',wrong_quantity:'Wrong quantity ordered',asked:'Still asking after two answers. No order was placed'};
+const orders=[...new Set(RUNS.map(r=>r.order_no))].sort((a,b)=>a-b),get=()=>RUNS.find(r=>r.order_no==S.o&&r.style==S.st&&r.search==S.se);
+$('o').innerHTML=orders.map(n=>{const r=RUNS.find(r=>r.order_no==n);return`<option value="${n}">${E(r.text)} (${E(r.english)})</option>`}).join('');$('o').onchange=e=>{S.o=+e.target.value;draw()};
+for(const[id,k,L]of[['st','st',ST],['se','se',SE]]){$(id).innerHTML=Object.entries(L).map(([v,t])=>`<button type="button" data-v="${v}">${t}</button>`).join('');$(id).onclick=e=>{const b=e.target.closest('button');if(b){S[k]=b.dataset.v;draw()}}}
+function draw(){for(const id of['st','se'])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset.v==S[id]);
+const r=get();if(!r){$('v').textContent='Not recorded.';$('chat').innerHTML=$('tr').innerHTML='';$('d').textContent='';return}
+$('v').textContent=V[r.verdict]+`. The customer wanted ${r.wanted}. In the order book: ${r.placed}.`;$('v').className='v '+(r.verdict=='right'?'good':'bad');
+$('chat').innerHTML=r.chat.map(([w,t,en])=>t.startsWith('[system check]')?`<p><small>${E(t)}</small></p>`:`<p class="m ${w=='user'?'u':'a'}">${E(t)}${en?`<small>${E(en)}</small>`:''}</p>`).join('');
+const end=Math.max(...r.spans.map(s=>s.at+s.sec));
+$('tr').innerHTML=r.spans.map((s,i)=>`<button type="button" class="s" data-i="${i}"><span>${s.op=='chat'?'model call':E(s.op)}</span><span class="t"><i class="${s.op=='chat'?'':'x'}" style="left:${s.at/end*100}%;width:${Math.min(100-s.at/end*100,s.sec/end*100)}%"></i></span><span>${s.op=='chat'?s.in+s.out+' tok':'tool'}</span></button>`).join('');
+const show=i=>{const s=r.spans[i];$('d').textContent=s.op=='chat'?`model call, ${s.sec.toFixed(1)} s\ninput ${s.in} tokens (${s.cached??0} from cache), output ${s.out} tokens\n\n${s.text||'(asked for a tool)'}`:`${s.op}\narguments ${s.args}\n\nresult ${JSON.stringify(s.result,null,1)}`};
+$('tr').onclick=e=>{const b=e.target.closest('[data-i]');if(b)show(b.dataset.i)};show(Math.max(0,r.spans.findIndex(s=>s.op=='search_products')))}
+$('sum').innerHTML='<tr><th>Runs</th><th>Right orders</th><th>Extra units ordered</th><th>Tokens per order</th><th>Median seconds</th></tr>'+TABLE.map(r=>'<tr>'+r.map(c=>`<td>${typeof c=='number'?c.toLocaleString('en'):E(c)}</td>`).join('')+'</tr>').join('');S.o=20;$('o').value=20;draw()}
+</script></body></html>
