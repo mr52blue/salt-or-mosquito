@@ -34,20 +34,21 @@ So the test was 30 orders, typed with and without accents, and I waited for the 
 
 ## How I Traced My Agent with Sentry
 
-There is no framework here, so the spans are opened by hand with the Python SDK:
+A span is one timed step in a trace. There is no agent framework here, so the spans are opened by hand with the Python SDK:
 
 - `gen_ai.invoke_agent` for each customer message
 - `gen_ai.chat` for each model call, with input, output and cached tokens
 - `gen_ai.execute_tool` for each tool call, with arguments and result
 
-Two attributes mattered most:
+Three attributes mattered most:
 
 ```python
 "gen_ai.conversation.id": conv,   # one id for the whole order, so the follow-up answer lands in the same conversation
 "shop.verdict": verdict,          # order book compared with what the customer wanted
+"exp.search": search_name,        # which version of the agent ran, on every span
 ```
 
-The first one turns on Sentry's Conversations view. The second matters because the model's own "ordered!" can't be trusted.
+The first one turns on Sentry's Conversations view. The second matters because the model's own "ordered!" can't be trusted. The third lets one search compare all versions of the agent.
 
 ## What the Traces Showed
 
@@ -57,13 +58,13 @@ A customer asks "con muoi khong em, lay chi 5 goi" (any salt left? 5 bags). The 
 
 ![Sentry conversation timeline: one 1.04 minute model call with 220 output tokens, followed by five place_order calls, the last one failed](https://raw.githubusercontent.com/mr52blue/salt-or-mosquito/main/images/salt-timeline.png)
 
-If you only counted tool calls, this would look like an agent loop. The timeline shows one model call: a single `chat` span of 1.04 minutes with 220 output tokens, and then all five `place_order` spans. The model wrote the same tool call again and again inside one generation until it hit `max_tokens`. My code ran each copy: four orders of 5 bags, then one piece of cut-off JSON that crashed the run.
+If you only counted tool calls, this would look like an agent loop. The timeline shows one model call: a single `chat` span of 1.04 minutes with 220 output tokens, and then all five `place_order` spans. The model wrote the same tool call again and again inside one generation until it hit `max_tokens`, the cap on how much one call may write. My code ran each copy: four orders of 5 bags, then one piece of cut-off JSON that crashed the run.
 
 220 was my token limit, so I searched Sentry for every model call that hit it in the first version of the agent (`folded` in my tags):
 
 ![Sentry span search for exp.search folded and 220 output tokens: 11 matches of 3.1K spans](https://raw.githubusercontent.com/mr52blue/salt-or-mosquito/main/images/token-limit-search.png)
 
-11 matches in 3.1K spans, and **all 11 were repeated tool calls**. A normal `place_order` call takes about 28 tokens and 7 seconds. These took about 50 seconds each.
+11 matches (the 3.1K counts every span Sentry scanned, from all versions). The first version made 401 model calls in total, and **all 11 that hit the limit were repeated tool calls**. A normal `place_order` call takes about 28 tokens and 7 seconds. These took 44 to 63 seconds each, 51 on average.
 
 ### 2. "Ordered!" with zero errors
 
@@ -75,7 +76,7 @@ Look at the title too. Sentry generated "Fish package order" for this conversati
 
 ### 3. It asked questions before looking anything up
 
-In half of the unaccented orders (15 of 30), the first turn had no `search_products` span at all. The agent just asked which product the customer meant, and offered things the shop doesn't sell. A customer who wanted garlic was asked whether they meant "4 packs of shrimp" or "4 packs of beans".
+In half of the unaccented orders (15 of 30), the first turn had no `search_products` span at all. The agent just asked which product the customer meant, without knowing what the shop sells. A customer who typed "toi kho" (dried garlic) was asked whether they meant "4 packs of shrimp" or "4 packs of beans". The shop sells garlic, and it has no shrimp.
 
 ### My first fix made it worse
 
@@ -106,13 +107,13 @@ Every span carries the agent version, so one grouped query compares them:
 
 ![Sentry aggregates by agent version: longest model output is 220 tokens for folded and search_fix, 85 for stop_only and 76 for fixed](https://raw.githubusercontent.com/mr52blue/salt-or-mosquito/main/images/agent-versions.png)
 
-`folded` is the first version, `search_fix` has only the better search, `stop_only` has only the one-call limit and `fixed` is the final agent. (My Sentry shows decimal commas, so 33,875 is 33.9 tokens. My very first round without accents is not in this view, because I added the round tag after it.)
+`folded` is the first version, `search_fix` has only the better search, `stop_only` has only the one-call limit and `fixed` is the final agent. (My Sentry shows decimal commas, so 33,875 is 33.9 tokens. This view filters on a round tag that I added after the first unaccented round of `folded`, so that round, including the salt order above, is not in it.)
 
-The first column settles it. The first two versions run into the 220 limit. The last two never get past 85.
+Look at the longest output, the first column of numbers. The first two versions run into the 220 limit. In these runs the last two never get past 85, so the repeating is gone. Whether the orders are right is a separate question, and the next table answers it.
 
 ### Before and after
 
-Where there are two numbers, I ran those 30 orders twice. The other rows are a single round. Tokens and time are averaged over both rounds where there are two. Two orders ran in parallel.
+Two numbers in a cell mean I ran those 30 orders twice, and tokens and time then cover both rounds. The other rows are a single round. Two orders ran at the same time, which affects the timings.
 
 | Agent | Right orders | Extra units ordered | Tokens per order (mean) | Time per order (median) |
 | --- | --- | --- | --- | --- |
@@ -141,4 +142,4 @@ Where there are two numbers, I ran those 30 orders twice. The other rows are a s
 - **Broken tool calls:** one red `place_order` span with `{ "` as its arguments led me to the four "successful" ones above it, which did the damage.
 - **Wasted tokens:** in the salt order, about 190 of the 220 output tokens were copies of a call that was already complete. Across all unaccented orders, output fell from about 125 tokens per order to 70.
 
-If you trace an agent, look for model calls whose output tokens equal your `max_tokens`. In my first version, all 11 were bugs.
+If you trace an agent, try this search first: `gen_ai.usage.output_tokens` equal to your own `max_tokens`. In my first version, that one query finds every runaway order.
