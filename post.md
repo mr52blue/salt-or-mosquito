@@ -59,7 +59,11 @@ A customer asks "con muoi khong em, lay chi 5 goi" (any salt left? 5 bags). The 
 
 If you only counted tool calls, this would look like an agent loop. The timeline shows one model call: a single `chat` span of 1.04 minutes with 220 output tokens, and then all five `place_order` spans. The model wrote the same tool call again and again inside one generation until it hit `max_tokens`. My code ran each copy: four orders of 5 bags, then one piece of cut-off JSON that crashed the run.
 
-220 was my token limit, so I looked for every model call that hit it. In all my runs of the first version there were 11, and **all 11 were repeated tool calls**. A normal `place_order` call takes about 28 tokens and 7 seconds. These took about 50 seconds each.
+220 was my token limit, so I searched Sentry for every model call that hit it in the first version of the agent (`folded` in my tags):
+
+![Sentry span search for exp.search folded and 220 output tokens: 11 matches of 3.1K spans](https://raw.githubusercontent.com/mr52blue/salt-or-mosquito/main/images/token-limit-search.png)
+
+11 matches in 3.1K spans, and **all 11 were repeated tool calls**. A normal `place_order` call takes about 28 tokens and 7 seconds. These took about 50 seconds each.
 
 ### 2. "Ordered!" with zero errors
 
@@ -90,11 +94,21 @@ The final agent also keeps the better search. I tested only two of these changes
 
 ## Traces and Screenshots
 
-The two traces above are from the first version. This is the salt order after the fixes:
+The traces above are from the first version. This is the salt order after the fixes:
 
 ![Sentry timeline after the fix: a search, a question, one place_order call for 5 bags, and a short confirmation](https://raw.githubusercontent.com/mr52blue/salt-or-mosquito/main/images/salt-after.png)
 
 One search, one question, one `place_order`. It uses more tokens than the broken run (2K against 1.5K) because the broken run crashed before it could finish. It took 35 seconds instead of 87.
+
+### All versions, in one query
+
+Every span carries the agent version, so one grouped query compares them:
+
+![Sentry aggregates by agent version: longest model output is 220 tokens for folded and search_fix, 85 for stop_only and 76 for fixed](https://raw.githubusercontent.com/mr52blue/salt-or-mosquito/main/images/agent-versions.png)
+
+`folded` is the first version, `search_fix` has only the better search, `stop_only` has only the one-call limit and `fixed` is the final agent. (My Sentry shows decimal commas, so 33,875 is 33.9 tokens. My very first round without accents is not in this view, because I added the round tag after it.)
+
+The first column settles it. The first two versions run into the 220 limit. The last two never get past 85.
 
 ### Before and after
 
