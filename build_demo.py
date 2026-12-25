@@ -19,12 +19,12 @@ for r in rounds[0]:
         "wanted": ", ".join(f"{n} x {GLOSS[p]}" for p, n in r["want"].items()),
         "placed": ", ".join(f"{n} x {GLOSS[p]}" for p, n in r["placed"].items()) or "nothing"})
 ARMS = [("no_accents", "folded", "No accents: before"), ("no_accents", "search_fix", "No accents: better search only"), ("no_accents", "stop_only", "No accents: one call at a time only"),
-        ("no_accents", "fixed", "No accents: all fixes"), ("accents", "folded", "With accents: before"), ("accents", "fixed", "With accents: all fixes")]
+        ("no_accents", "fixed", "No accents: better search + all fixes"), ("accents", "folded", "With accents: before"), ("accents", "fixed", "With accents: better search + all fixes")]
 table = []
 for style, search, label in ARMS:
     qs = [[r for r in rd if (r["style"], r["search"]) == (style, search)] for rd in rounds]
     q = qs[0] + qs[1]
-    extra = sum(max(0, sum(r["placed"].values()) - sum(r["want"].values())) for r in q)
-    table.append([label, " + ".join(f"{sum(r['verdict'] == 'right' for r in x)}/{len(x)}" for x in qs if x), extra, round(st.mean(r["in"] + r["out"] for r in q)), round(st.median(r["sec"] for r in q))])
+    extra = ", ".join(str(sum(max(0, sum(r["placed"].values()) - sum(r["want"].values())) for r in x)) for x in qs if x)
+    table.append([label, ", ".join(f"{sum(r['verdict'] == 'right' for r in x)}/{len(x)}" for x in qs if x), extra, round(st.mean(r["in"] + r["out"] for r in q)), round(st.median(r["sec"] for r in q))])
 open("docs/data.js", "w").write("const RUNS=" + json.dumps(runs, ensure_ascii=False) + ";\nconst TABLE=" + json.dumps(table) + "\n")
 print(len(runs), "runs"); print(*table, sep="\n")

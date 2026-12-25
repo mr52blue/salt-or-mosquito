@@ -6,8 +6,8 @@ An order-taking agent for a small Vietnamese grocery shop, traced with [Sentry A
 - `agent.py`: the agent loop, the Sentry spans and the fixes
 - `shop.py`: catalog, search functions and the test orders (30 used while tuning, 10 written afterwards)
 - `experiment.py`: runs orders and writes one JSON line per run
-- `report.py`: summary table
-- `build_demo.py`: builds `docs/data.js` for the replay page
+- `report.py`: quick summary of any run file
+- `build_demo.py`: builds `docs/data.js` for the replay page, including the results table
 - `runs/`: every recorded run used in the write-up
 
 ## Run it
@@ -23,10 +23,10 @@ Then:
 ```
 pip install "sentry-sdk>=3.1"
 export SENTRY_DSN=...            # optional: without it nothing is sent
-python3 experiment.py no_accents,accents folded,fixed all out.jsonl
+python3 experiment.py no_accents,accents folded,fixed 0,1,2,3 out.jsonl
 python3 report.py out.jsonl
 ```
 
-Agent variants: `folded` (before), `search_fix` (better search only), `stop_only` (one tool call per generation), `fixed` (all fixes). `LLM_URL` changes the server address.
+Agent variants: `folded` (before), `search_fix` (better search only), `stop_only` (one tool call per generation), `fixed` (better search and all fixes). Order numbers: 0 to 29 were used while tuning, 30 to 39 were written afterwards; `all` runs all 40. Two orders run in parallel. `LLM_URL` changes the server address.
 
 Built with Claude. MIT licence.
